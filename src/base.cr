@@ -555,10 +555,13 @@ module ActionController
       yield
     end
 
-    # Layout auto-detection at compile time: the file_exists? macro keeps this
-    # cross-platform (no shell at compile time, so Windows/msvc works).
+    # Layout auto-detection at compile time. file_exists? (no shell) keeps this
+    # cross-platform (Windows/msvc). NB: the path is built with `+`, not string
+    # interpolation — `"#{env("X")}/…"` interpolates the literal *with* quotes
+    # in macros (the old `(test -f #{…})` form only worked because the shell
+    # stripped them).
     def __layout?(action : String) : Bool
-      {{ file_exists?("#{env("CRAILS_VIEWS") || "app/views"}/layouts/application.html.erb") }} &&
+      {{ file_exists?((env("CRAILS_VIEWS") || "app/views") + "/layouts/application.html.erb") }} &&
         __crails_layout_enabled?(action)
     end
 

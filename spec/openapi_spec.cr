@@ -117,7 +117,9 @@ describe "CRails::OpenAPI document" do
     path = "#{__DIR__}/../tmp/openapi_verify.json"
     Dir.mkdir_p(File.dirname(path)) # tmp/ is gitignored: create it on a fresh checkout (CI)
     File.write(path, CRails::OpenAPI.document(title: "Test API", version: "2.0"))
-    gem_home = "#{ENV["HOME"]}/.gem/ruby/3.4.0"
+    # Where `gem install --user-install` puts gems on THIS ruby (the path
+    # differs across RubyGems versions: ~/.gem/ruby/3.4.0 vs XDG ~/.local/share/gem).
+    gem_home = IO::Memory.new.tap { |io| Process.run("ruby", ["-e", "print Gem.user_dir"], output: io) }.to_s.strip
     if Dir.exists?(gem_home)
       status = Process.run(
         "ruby", [File.expand_path("../oracle/verify_openapi.rb", __DIR__), path],

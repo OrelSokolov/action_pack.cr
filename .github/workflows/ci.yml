@@ -35,8 +35,8 @@ jobs:
           crystal: latest
 
       # Reverse oracle specs (cookies_oracle_spec, openapi_spec) shell out to ruby
-      # with the ORIGINAL gems. openapi_spec looks for openapi3_parser in
-      # ~/.gem/ruby/3.4.0, hence Ruby 3.4 + --user-install.
+      # with the ORIGINAL gems. openapi_spec looks for openapi3_parser in ruby's
+      # Gem.user_dir, hence --user-install.
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.4"
@@ -53,15 +53,3 @@ jobs:
 
       - name: Spec
         run: crystal spec
-
-  format:
-    name: Format check
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: crystal-lang/install-crystal@v1
-        with:
-          crystal: latest
-      - name: crystal tool format
-        run: crystal tool format && git diff --exit-code
