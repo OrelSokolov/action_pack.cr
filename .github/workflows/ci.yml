@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Same views root as `make spec` (Makefile); compile-time layout/template lookup.
+env:
+  CRAILS_VIEWS: spec/fixtures/app/views
+
+jobs:
+  spec:
+    name: Build & spec (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+
+      # Native Crystal per OS (Linux tarball + apt libs, macOS universal, Windows msvc).
+      - uses: crystal-lang/install-crystal@v1
+        with:
+          crystal: latest
+
+      # Reverse oracle specs (cookies_oracle_spec, openapi_spec) shell out to ruby
+      # with the ORIGINAL gems. openapi_spec looks for openapi3_parser in
+      # ~/.gem/ruby/3.4.0, hence Ruby 3.4 + --user-install.
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+      - name: Install Ruby oracle gems
+        run: |
+          gem install actionpack -v 8.1.4 --no-document
+          gem install openapi3_parser -v 0.10.1 --user-install --no-document
+
+      - name: Install shards
+        run: shards install
+
+      - name: Build
+        run: crystal build src/action_pack_cr.cr
+
+      - name: Spec
+        run: crystal spec
+
+  format:
+    name: Format check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: crystal-lang/install-crystal@v1
+        with:
+          crystal: latest
+      - name: crystal tool format
+        run: crystal tool format && git diff --exit-code

@@ -1,5 +1,7 @@
 # action_pack.cr
 
+[![CI](https://github.com/OrelSokolov/action_pack.cr/actions/workflows/ci.yml/badge.svg)](https://github.com/OrelSokolov/action_pack.cr/actions/workflows/ci.yml)
+
 A Crystal port of Rails **ActionPack 8.1.4** — controllers, routing, strong
 parameters, cookies/session/flash, CSRF protection, HTTP caching and
 streaming. Namespaces `ActionController` / `ActionDispatch` mirror the

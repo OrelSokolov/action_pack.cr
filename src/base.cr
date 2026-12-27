@@ -555,8 +555,10 @@ module ActionController
       yield
     end
 
+    # Layout auto-detection at compile time: the file_exists? macro keeps this
+    # cross-platform (no shell at compile time, so Windows/msvc works).
     def __layout?(action : String) : Bool
-      {{ (`(test -f #{env("CRAILS_VIEWS") || "app/views"}/layouts/application.html.erb && echo yes) || true`) != "" }} &&
+      {{ file_exists?("#{env("CRAILS_VIEWS") || "app/views"}/layouts/application.html.erb") }} &&
         __crails_layout_enabled?(action)
     end
 
@@ -813,7 +815,7 @@ macro finished
               {% path = root + "/" + dir + "/" + m.name.stringify + ".html.erb" %}
               {% missing_msg = "Missing template " + path %}
           when {{ m.name.stringify }}
-            {% if (`(test -f #{path} && echo yes) || true`) != "" %}
+            {% if file_exists?(path) %}
               __av_tpl_{{ m.name.id }}
             {% else %}
               raise ::ActionController::RoutingError.new({{ missing_msg }})
@@ -834,7 +836,7 @@ macro finished
             {% if is_action %}
               {% ts_path = root + "/" + dir + "/" + m.name.stringify + ".turbo_stream.erb" %}
           when {{ m.name.stringify }}
-            {% if (`(test -f #{ts_path} && echo yes) || true`) != "" %}
+            {% if file_exists?(ts_path) %}
               __av_ts_tpl_{{ m.name.id }}
             {% else %}
               raise ::ActionController::RoutingError.new("Missing template " + {{ ts_path }})
@@ -855,7 +857,7 @@ macro finished
             {% is_action = m.args.empty? && !m.name.stringify.starts_with?("__") && m.name.stringify != m.name.stringify.capitalize && !callback_names.includes?(m.name.stringify) %}
             {% if is_action %}
               {% jb_path = root + "/" + dir + "/" + m.name.stringify + ".json.jbuilder" %}
-              {% if (`(test -f #{jb_path} && echo yes) || true`) != "" %}
+              {% if file_exists?(jb_path) %}
             when {{ m.name.stringify }} then true
               {% end %}
             {% end %}
@@ -873,7 +875,7 @@ macro finished
             {% is_action = m.args.empty? && !m.name.stringify.starts_with?("__") && m.name.stringify != m.name.stringify.capitalize && !callback_names.includes?(m.name.stringify) %}
             {% if is_action %}
               {% ts_path = root + "/" + dir + "/" + m.name.stringify + ".turbo_stream.erb" %}
-              {% if (`(test -f #{ts_path} && echo yes) || true`) != "" %}
+              {% if file_exists?(ts_path) %}
             when {{ m.name.stringify }} then true
               {% end %}
             {% end %}
@@ -889,7 +891,7 @@ macro finished
             {% is_action = m.args.empty? && !m.name.stringify.starts_with?("__") && m.name.stringify != m.name.stringify.capitalize && !callback_names.includes?(m.name.stringify) %}
             {% if is_action %}
               {% jb_path = root + "/" + dir + "/" + m.name.stringify + ".json.jbuilder" %}
-              {% if (`(test -f #{jb_path} && echo yes) || true`) != "" %}
+              {% if file_exists?(jb_path) %}
             when {{ m.name.stringify }} then __jb_tpl_{{ m.name.id }}
               {% end %}
             {% end %}
@@ -909,7 +911,7 @@ macro finished
             {% is_action = m.args.empty? && !m.name.stringify.starts_with?("__") && m.name.stringify != m.name.stringify.capitalize && !callback_names.includes?(m.name.stringify) %}
             {% if is_action %}
               {% jb_path = root + "/" + dir + "/" + m.name.stringify + ".json.jbuilder" %}
-              {% if (`(test -f #{jb_path} && echo yes) || true`) != "" %}
+              {% if file_exists?(jb_path) %}
           when {{ jb_path }}                                  then __jb_tpl_{{ m.name.id }}
           when {{ dir + "/" + m.name.stringify + ".json.jbuilder" }} then __jb_tpl_{{ m.name.id }}
           when {{ dir + "/" + m.name.stringify }}             then __jb_tpl_{{ m.name.id }}
@@ -929,22 +931,22 @@ macro finished
           {% if is_action %}
             {% tpl_dedent = t.annotations(::ActionController::NoTemplateDedent).size == 0 %}
             {% path = root + "/" + dir + "/" + m.name.stringify + ".html.erb" %}
-            {% if (`(test -f #{path} && echo yes) || true`) != "" %}
+            {% if file_exists?(path) %}
               compile_template "__av_tpl_{{ m.name.id }}", {{ path }}, dedent: {{ tpl_dedent }}
             {% end %}
             {% ts_path = root + "/" + dir + "/" + m.name.stringify + ".turbo_stream.erb" %}
-            {% if (`(test -f #{ts_path} && echo yes) || true`) != "" %}
+            {% if file_exists?(ts_path) %}
               compile_template "__av_ts_tpl_{{ m.name.id }}", {{ ts_path }}, dedent: {{ tpl_dedent }}
             {% end %}
             {% jb_path = root + "/" + dir + "/" + m.name.stringify + ".json.jbuilder" %}
-            {% if (`(test -f #{jb_path} && echo yes) || true`) != "" %}
+            {% if file_exists?(jb_path) %}
               JbuilderHandler.call "__jb_tpl_{{ m.name.id }}", {{ jb_path }}
             {% end %}
           {% end %}
         {% end %}
 
         {% layout_path = root + "/layouts/application.html.erb" %}
-        {% if (`(test -f #{layout_path} && echo yes) || true`) != "" %}
+        {% if file_exists?(layout_path) %}
           # `layout false` (total opt-out) skips the compile: the class may
           # not have the layout's helper methods (only:/except: keep the
           # compile — some actions still render through the layout).

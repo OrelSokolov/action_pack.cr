@@ -115,6 +115,7 @@ describe "CRails::OpenAPI document" do
 
   it "validates against the real openapi3_parser gem" do
     path = "#{__DIR__}/../tmp/openapi_verify.json"
+    Dir.mkdir_p(File.dirname(path)) # tmp/ is gitignored: create it on a fresh checkout (CI)
     File.write(path, CRails::OpenAPI.document(title: "Test API", version: "2.0"))
     gem_home = "#{ENV["HOME"]}/.gem/ruby/3.4.0"
     if Dir.exists?(gem_home)
