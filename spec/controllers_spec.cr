@@ -162,6 +162,20 @@ class DeepEchoController < ApplicationController
   end
 end
 
+class ArrayEchoController < ApplicationController
+  def echo
+    ids = params.require(:task).permit({"ids" => [] of Nil})["ids"]
+    render plain: ids.inspect
+  end
+end
+
+class BareArrayEchoController < ApplicationController
+  def echo
+    ids = params.permit({"ids" => [] of Nil})["ids"]
+    render plain: ids.inspect
+  end
+end
+
 class ZoneController < ApplicationController
   around_action :set_time_zone
 
@@ -469,6 +483,32 @@ describe "request params" do
     body.should contain("restrict_room_creation_to_administrators")
     # старый парсер сплющивал вложенность в один плоский ключ "settings][restrict...]"
     body.should_not contain("][")
+  end
+
+  it "collects trailing-[] form keys into arrays of scalars (Rack)" do
+    io = IO::Memory.new
+    request = HTTP::Request.new("POST", "/echo",
+      HTTP::Headers{"Content-Type" => "application/x-www-form-urlencoded"},
+      "task[ids][]=5&task[ids][]=7&task[title]=T")
+    response = HTTP::Server::Response.new(io)
+    controller = ArrayEchoController.new(HTTP::Server::Context.new(request, response))
+    controller.__set_params({} of String => String)
+    controller.__run_action("echo")
+    response.close
+    io.to_s.should contain(%(["5", "7"]))
+  end
+
+  it "collects bare a[] keys into arrays on the top-level key" do
+    io = IO::Memory.new
+    request = HTTP::Request.new("POST", "/echo",
+      HTTP::Headers{"Content-Type" => "application/x-www-form-urlencoded"},
+      "ids[]=1&ids[]=2")
+    response = HTTP::Server::Response.new(io)
+    controller = BareArrayEchoController.new(HTTP::Server::Context.new(request, response))
+    controller.__set_params({} of String => String)
+    controller.__run_action("echo")
+    response.close
+    io.to_s.should contain(%(["1", "2"]))
   end
 
   it "require raises ParameterMissing for missing key" do

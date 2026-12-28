@@ -68,6 +68,10 @@ module CRails
       # shows. Filled from __FILE__/__LINE__ defaults resolved at the
       # call site, nil for routes emitted without them.
       attr_reader source : String?
+      # `constraints ->(request) { ... }` predicate (Drawer#constraints):
+      # the route matches only when the block returns true for the request
+      # context. nil — no constraint (Rails: constraint-less journey route).
+      attr_accessor constraint : Proc(HTTP::Server::Context, Bool)?
 
       def initialize(@verb : String, pattern : String, to : String, @name : String? = nil,
                      @defaults : Hash(String, String) = Hash(String, String).new,
@@ -160,16 +164,23 @@ module CRails
         Drawer.new(self)
       end
 
-      def match(verb : String, path : String) : Match?
+      # Constrained routes need the request context to evaluate their
+      # predicate; with no context (nil, display-only callers) they never
+      # match. Unconstrained routes are unaffected.
+      def match(verb : String, path : String, context : HTTP::Server::Context? = nil) : Match?
         parts = path.split("/").reject(&.empty?)
         @routes.each do |route|
-          params = match_route?(route, verb, parts)
+          params = match_route?(route, verb, parts, context)
           return Match.new(route, params) if params
         end
         nil
       end
 
-      private def match_route?(route : Route, verb : String, parts : Array(String)) : Hash(String, String)?
+      private def match_route?(route : Route, verb : String, parts : Array(String),
+                              context : HTTP::Server::Context?) : Hash(String, String)?
+        if (constraint = route.constraint) && !(context && constraint.call(context))
+          return nil
+        end
         # Optional format segment `(.:format)`: "/account.1" first tries
         # the stripped form "/account" + params["format"] = "1"; the plain
         # path still matches below when there is no dot.
@@ -177,7 +188,7 @@ module CRails
            (dot = parts.last.rindex('.'))
           stripped = parts.dup
           stripped[-1] = parts.last[0...dot]
-          if (params = match_route?(route, verb, stripped))
+          if (params = match_route?(route, verb, stripped, context))
             params["format"] = URI.decode_www_form(parts.last[(dot + 1)..])
             return params
           end
@@ -225,8 +236,30 @@ module CRails
         @default_controllers = [] of String # `delete "clear"` inside a resources block
       end
 
-      def root(to : String, *, file : String = __FILE__, line : Int32 = __LINE__) : Nil
-        get "/", to: to, as: "root", file: file, line: line
+      def root(to : String, *, as name : String? = nil,
+               file : String = __FILE__, line : Int32 = __LINE__) : Nil
+        get "/", to: to, as: (name || "root"), file: file, line: line
+      end
+
+      # `constraints ->(context) { ... } do ... end` — routes drawn inside
+      # the block match only when the predicate returns true for the
+      # request (Rails' ActionDispatch::Routing::Mapper#constraints with a
+      # lambda; the predicate receives the rack context — request+response —
+      # so it can read cookies/session before any controller exists).
+      # Matching is a linear first-match scan: draw constrained routes
+      # BEFORE their unconstrained twins (`authenticated do root ... end`
+      # above `root`), otherwise the plain route wins first.
+      def constraints(constraint : Proc(HTTP::Server::Context, Bool), &) : Nil
+        first = @set.routes.size
+        with self yield
+        routes = @set.routes
+        idx = first
+        while idx < routes.size
+          route = routes[idx]
+          route.constraint = constraint
+          routes[idx] = route
+          idx += 1
+        end
       end
 
       # `direct :fresh_account_logo do |options| ... end` — register a

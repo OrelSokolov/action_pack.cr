@@ -147,6 +147,29 @@ describe "CRails::Routes" do
     match.not_nil!.route.name.should eq("root")
   end
 
+  it "constraints gate a route on the request (first-match falls through)" do
+    set = CRails::Routes::RouteSet.new
+    set.draw do
+      constraints(->(ctx : HTTP::Server::Context) {
+        ctx.request.headers.has_key?("X-Signed-In")
+      }) do
+        root "dashboard#index", as: "authenticated_root"
+      end
+      root "welcome#index"
+    end
+    # Constrained-близнец нарисован раньше публичного.
+    set.routes.map(&.name).should eq(["authenticated_root", "root"])
+    # Запрос, удовлетворяющий constraint, матчит constrained root.
+    signed = build_context("GET", "/").first
+    signed.request.headers["X-Signed-In"] = "1"
+    set.match("GET", "/", signed).not_nil!.route.name.should eq("authenticated_root")
+    # Остальные запросы падают сквозь на публичный root.
+    anonymous = build_context("GET", "/").first
+    set.match("GET", "/", anonymous).not_nil!.route.name.should eq("root")
+    # Без контекста (display-only вызовы) constrained-маршрут не матчится.
+    set.match("GET", "/").not_nil!.route.name.should eq("root")
+  end
+
   it "extracts :params and decodes them" do
     set = CRails::Routes::RouteSet.new
     set.draw { get "/posts/:id", to: "posts#show" }

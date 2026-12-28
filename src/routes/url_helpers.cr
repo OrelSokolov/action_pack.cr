@@ -36,7 +36,7 @@ module CRails::Routes::UrlHelpers
         __crails_url_helper({{name}}, args, opts)
       end
     {% else %}
-      {% raise "Undefined method #{name}: route helpers are generated only for names ending in _path/_url" %}
+      {% raise "Undefined method #{name} in #{@type} (DEBUG): route helpers are generated only for names ending in _path/_url" %}
     {% end %}
   end
 

@@ -451,27 +451,56 @@ module ActionController
     # a[b][c]=1 -> {"a" => {"b" => {"c" => "1"}}}
     # Values may be strings (urlencoded/multipart text parts) or
     # UploadedFile (multipart file parts).
+    #
+    # Trailing "[]" (Rack's array params): a[b][]=1&a[b][]=2 ->
+    # {"a" => {"b" => ["1", "2"]}} — repeated keys collect into an
+    # array-of-scalars on the last real segment; bare a[]=1 collects on
+    # "a" itself. Deeper Rack shapes (a[][c] — array of hashes) are not
+    # supported.
     private def __assign_form_key(raw : Hash(String, Parameters::Value), k : String, v : Parameters::Value) : Nil
-      if k.includes?('[') && k.ends_with?(']') && (eq = k.index('['))
-        keys = k[(eq + 1)...(k.size - 1)].split("][")
-        sub = raw[k[0...eq]]?
-        unless sub.is_a?(Parameters)
-          sub = Parameters.new
-          raw[k[0...eq]] = sub
-        end
-        node = sub.as(Parameters)
-        keys[0...-1].each do |ik|
-          nxt = node[ik]?
-          unless nxt.is_a?(Parameters)
-            nxt = Parameters.new
-            node[ik] = nxt
-          end
-          node = nxt.as(Parameters)
-        end
-        node[keys.last] = v
-      else
+      unless k.includes?('[') && k.ends_with?(']') && (eq = k.index('['))
         raw[k] = v
+        return
       end
+      keys = k[(eq + 1)...(k.size - 1)].split("][")
+      # bare "a[]": the array lives on the top-level key itself
+      if keys.size == 1 && keys[0].empty?
+        __append_form_array(raw, k[0...eq], v)
+        return
+      end
+      # trailing "[]": drop the marker, collect into an array on the leaf
+      array_leaf = keys.last.empty?
+      keys = keys[0...-1] if array_leaf
+      sub = raw[k[0...eq]]?
+      unless sub.is_a?(Parameters)
+        sub = Parameters.new
+        raw[k[0...eq]] = sub
+      end
+      node = sub.as(Parameters)
+      keys[0...-1].each do |ik|
+        nxt = node[ik]?
+        unless nxt.is_a?(Parameters)
+          nxt = Parameters.new
+          node[ik] = nxt
+        end
+        node = nxt.as(Parameters)
+      end
+      if array_leaf
+        __append_form_array(node, keys.last, v)
+      else
+        node[keys.last] = v
+      end
+    end
+
+    # Collect a repeated form value into an array-of-scalars (Rack's
+    # trailing-[] semantics): scalar values append, anything else
+    # stringifies (multipart files, nested hashes — garbage in, out).
+    private def __append_form_array(target : Hash(String, Parameters::Value) | Parameters,
+                                    key : String, v : Parameters::Value) : Nil
+      scal : Parameters::Scalar = v.as?(Parameters::Scalar) || v.to_s
+      arr = target[key]?.as?(Array(Parameters::Scalar)) || ([] of Parameters::Scalar)
+      arr << scal
+      target[key] = arr
     end
 
     # Overwritten by codegen in concrete controllers.
@@ -675,17 +704,17 @@ macro finished
       {% callback_names = [] of String %}
       {% for f in ActionController::FILTERS %}
         {% if f[0] == t || t.ancestors.includes?(f[0]) %}
-          {% callback_names << f[1].stringify.gsub(/^:/, "") %}
+          {% callback_names << f[1].stringify.gsub(/^[:"]+/, "").gsub(/"$/, "") %}
         {% end %}
       {% end %}
       {% for f in ActionController::AROUND_FILTERS %}
         {% if f[0] == t || t.ancestors.includes?(f[0]) %}
-          {% callback_names << f[1].stringify.gsub(/^:/, "") %}
+          {% callback_names << f[1].stringify.gsub(/^[:"]+/, "").gsub(/"$/, "") %}
         {% end %}
       {% end %}
       {% for r in ActionController::RESCUERS %}
         {% if r[0] == t || t.ancestors.includes?(r[0]) %}
-          {% callback_names << r[2].stringify.gsub(/^:/, "") %}
+          {% callback_names << r[2].stringify.gsub(/^[:"]+/, "").gsub(/"$/, "") %}
         {% end %}
       {% end %}
 
@@ -757,12 +786,12 @@ macro finished
         def __run_before_filters(action : String) : Nil
           {% for f in ActionController::FILTERS %}
             {% if f[0] == t || t.ancestors.includes?(f[0]) %}
-              {% fname = f[1].stringify.gsub(/^:/, "") %}
+              {% fname = f[1].stringify.gsub(/^[:"]+/, "").gsub(/"$/, "") %}
               {% unless fname.starts_with?("__skip_") %}
                 {% skips = [] of Nil %}
                 {% for s in ActionController::FILTERS %}
                   {% if s[0] == t || t.ancestors.includes?(s[0]) %}
-                    {% sname = s[1].stringify.gsub(/^:/, "") %}
+                    {% sname = s[1].stringify.gsub(/^[:"]+/, "").gsub(/"$/, "") %}
                     {% if sname.starts_with?("__skip_") && sname[7..] == fname %}
                       {% skips << s %}
                     {% end %}
