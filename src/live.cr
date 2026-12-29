@@ -66,6 +66,26 @@ class HTTP::Server::Response
   def stream : ActionController::Live::Stream
     live_stream
   end
+
+  # RequestProcessor создаёт Response ОДИН на keep-alive соединение и
+  # между запросами зовёт reset. Айвар @live_stream при этом переживал
+  # бы reset: стрим прошлого Live-ответа остаётся с @closed=true (или
+  # @aborted), и следующий Live-запрос на том же соединении выходит из
+  # pump мгновенно («стрим закрыт») — ответ уходит пустым 200 ещё до
+  # запуска экшена, а исключение спавн-файера глотается. Тело stdlib
+  # reset повторено здесь: Crystal не чейнит super между открытиями
+  # одного класса. (0.2.25)
+  def reset : Nil
+    @live_stream = nil
+    # --- тело HTTP::Server::Response#reset (stdlib) ---
+    @headers.clear
+    @cookies = nil
+    @status = :ok
+    @status_message = nil
+    @wrote_headers = false
+    @output = @original_output
+    @original_output.reset
+  end
 end
 
 module ActionController
